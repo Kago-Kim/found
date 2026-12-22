@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Minimum vs. Actual — Routine Tracker</title>
+
+  <!-- PWA Meta Tags -->
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --min-bg: #f59e0b;
+      --min-text: #1c1917;
+      --act-bg: #22c55e;
+      --act-text: #052e16;
+      --danger-bg: rgba(239, 68, 68, 0.16);
+      --danger-text: #fca5a5;
+      --danger-border: #ef4444;
+      --rest-bg: rgba(148, 163, 184, 0.08);
+      --accent: #38bdf8;
+    }
+
+    body.light {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --card-2: #f8fafc;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger-bg: #fee2e2;
+      --danger-text: #b91c1c;
+      --rest-bg: #e2e8f0;
+      --accent: #0284c7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px 14px 80px;
+      line-height: 1.4;
+    }
+    .container { max-width: 960px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 12px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #082f49; border-color: transparent; }
+
+    .week-nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+    }
+    .week-nav button { border: none; background: transparent; padding: 5px 10px; }
+    #week-label { font-size: 0.85rem; font-weight: 600; min-width: 145px; text-align: center; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.4rem; font-weight: 700; margin-top: 4px; }
+
+    #alert-box {
+      display: none;
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid var(--danger-border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: separate; border-spacing: 6px; min-width: 620px; }
+    th {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 6px 4px;
+      text-align: center;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    td.activity-name { font-weight: 600; font-size: 0.92rem; white-space: nowrap; padding-right: 8px; }
+    .activity-sub { display: block; font-size: 0.72rem; color: var(--muted); font-weight: 400; }
+
+    .cell-btn {
+      width: 100%;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.92rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      transition: transform 0.08s ease;
+    }
+    .cell-btn:active { transform: scale(0.95); }
+    .cell-btn.min { background: var(--min-bg); color: var(--min-text); border-color: transparent; }
+    .cell-btn.act { background: var(--act-bg); color: var(--act-text); border-color: transparent; }
+    .cell-btn.alert { box-shadow: 0 0 0 2px var(--danger-border); }
+
+    .rest-cell {
+      height: 44px;
+      border-radius: 10px;
+      background: var(--rest-bg);
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    tfoot td {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-align: center;
+      padding: 8px 4px 2px;
+      color: var(--muted);
+    }
+    tfoot td.done { color: var(--act-bg); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+    /* Timer */
+    .timer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #timer-display {
+      font-size: 2rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.03em;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .presets button { font-size: 0.78rem; padding: 6px 10px; }
+
+    /* Cheat Sheet */
+    details summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.95rem;
+      list-style: none;
+    }
+    .cheat-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.85rem; }
+    .cheat-table th, .cheat-table td {
+      text-align: left;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Minimum vs. Actual Tracker</h1>
+        <div class="subtitle">4 alternating activities/day (Mon–Fri &amp; Sun) • 24 sessions/week • Sat REST</div>
+      </div>
+      <div class="controls">
+        <div class="week-nav">
+          <button id="prev-week" title="Previous week">◀</button>
+          <span id="week-label"></span>
+          <button id="next-week" title="Next week">▶</button>
+        </div>
+        <button id="theme-toggle">Light Mode</button>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-label">Weekly Completed</div>
+        <div class="stat-val" id="stat-total">0 / 24</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Actual (Target)</div>
+        <div class="stat-val" id="stat-act" style="color:var(--act-bg)">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Minimum (Floor)</div>
+        <div class="stat-val" id="stat-min" style="color:var(--min-bg)">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Completion Rate</div>
+        <div class="stat-val" id="stat-pct">0%</div>
+      </div>
+    </div>
+
+    <div id="alert-box"></div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Mon</th>
+              <th>Tue</th>
+              <th>Wed</th>
+              <th>Thu</th>
+              <th>Fri</th>
+              <th>Sat</th>
+              <th>Sun</th>
+            </tr>
+          </thead>
+          <tbody id="grid-body"></tbody>
+          <tfoot>
+            <tr id="daily-footer"></tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--card-2);border:1px solid var(--border)"></i> Tap once = M (Minimum)</span>
+        <span><i class="dot" style="background:var(--min-bg)"></i> Tap twice = A (Actual)</span>
+        <span><i class="dot" style="background:var(--act-bg)"></i> Tap 3rd = Clear</span>
+        <span><i class="dot" style="box-shadow:0 0 0 2px var(--danger-border)"></i> 2 Minimums in a row</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="timer-row">
+        <div>
+          <div class="stat-label">Session / Floor Timer</div>
+          <div id="timer-display">50:00</div>
+        </div>
+        <div class="controls">
+          <button class="primary" id="timer-start">Start</button>
+          <button id="timer-pause">Pause</button>
+          <button id="timer-reset">Reset</button>
+        </div>
+      </div>
+      <div class="presets" style="margin-top:12px;">
+        <button data-min="50">50m Pomodoro</button>
+        <button data-min="25">25m Uni/AI Floor</button>
+        <button data-min="20">20m Gym Floor</button>
+        <button data-min="15">15m Trading Floor</button>
+        <button data-min="10">10m Break / Chess</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>Minimum vs. Actual Cheat Sheet (tap to expand)</summary>
+        <table class="cheat-table">
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Days/Wk</th>
+              <th>Minimum (Floor)</th>
+              <th>Actual (Target)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Uni Study</td><td>6 days</td><td>25 min (1 note / 2 Qs)</td><td>2 – 3 hrs</td></tr>
+            <tr><td>AI Skill</td><td>5 days</td><td>25 min (code / docs)</td><td>1.5 – 2 hrs</td></tr>
+            <tr><td>Gym / Lift</td><td>4 days</td><td>15 – 20 min (2 main sets)</td><td>45 – 60 min</td></tr>
+            <tr><td>Trading</td><td>4 days</td><td>15 min (1 chart + note)</td><td>45 – 60 min</td></tr>
+            <tr><td>Chess</td><td>5 days</td><td>5 – 10 min (3–5 puzzles)</td><td>20 – 30 min</td></tr>
+          </tbody>
+        </table>
+      </details>
+    </div>
+  </div>
+
+  <!-- Floating Cloud Sync Control -->
+  <div id="sync-bar" style="position:fixed;bottom:16px;right:16px;z-index:9999;display:flex;align-items:center;gap:8px;background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:6px 12px;font-family:system-ui,sans-serif;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.35);">
+    <span id="sync-status">Offline (local)</span>
+    <button id="sync-btn" style="background:#22c55e;color:#052e16;border:none;border-radius:999px;padding:4px 10px;font-weight:600;cursor:pointer;">Sign in</button>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "routine_tracker_v3";
+    const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+    // 1 = scheduled, 0 = rest day (Every active day has EXACTLY 4 activities; Sat = full REST)
+    const ACTIVITIES = [
+      { id: "uni",     name: "Uni Study",  meta: "6 days • Floor 25m / Target 2-3h", days: [1,1,1,1,1,0,1] },
+      { id: "ai",      name: "AI Skill",   meta: "5 days • Floor 25m / Target 1.5-2h", days: [1,1,1,1,1,0,0] },
+      { id: "gym",     name: "Gym / Lift", meta: "4 days • Floor 20m / Target 45-60m", days: [0,1,0,1,1,0,1] },
+      { id: "trading", name: "Trading",    meta: "4 days • Floor 15m / Target 45-60m", days: [1,0,1,1,0,0,1] },
+      { id: "chess",   name: "Chess",      meta: "5 days • Floor 5-10m / Target 20-30m", days: [1,1,1,0,1,0,1] }
+    ];
+
+    function getMonday(date) {
+      const d = new Date(date);
+      const day = d.getDay();
+      const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+      d.setDate(diff);
+      d.setHours(0, 0, 0, 0);
+      return d;
+    }
+
+    function weekKey(date) {
+      return date.toISOString().slice(0, 10);
+    }
+
+    function formatWeekLabel(monday) {
+      const sun = new Date(monday);
+      sun.setDate(monday.getDate() + 6);
+      const opts = { month: "short", day: "numeric" };
+      return `${monday.toLocaleDateString(undefined, opts)} – ${sun.toLocaleDateString(undefined, opts)}`;
+    }
+
+    let currentMonday = getMonday(new Date());
+
+    function loadAll() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); }
+      catch { return {}; }
+    }
+
+    function saveAll(data) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function render() {
+      const all = loadAll();
+      const wk = weekKey(currentMonday);
+      const data = all[wk] || {};
+      document.getElementById("week-label").textContent = formatWeekLabel(currentMonday);
+
+      const tbody = document.getElementById("grid-body");
+      tbody.innerHTML = "";
+
+      let totalScheduled = 0, totalMin = 0, totalAct = 0;
+      const dayDone = [0,0,0,0,0,0,0];
+      const alerts = [];
+
+      ACTIVITIES.forEach(act => {
+        const tr = document.createElement("tr");
+        const nameTd = document.createElement("td");
+        nameTd.className = "activity-name";
+        nameTd.innerHTML = `${act.name}<span class="activity-sub">${act.meta}</span>`;
+        tr.appendChild(nameTd);
+
+        let prevMin = false;
+
+        DAYS.forEach((_, idx) => {
+          const td = document.createElement("td");
+          if (!act.days[idx]) {
+            td.innerHTML = `<div class="rest-cell">—</div>`;
+            tr.appendChild(td);
+            return;
+          }
+
+          totalScheduled++;
+          const key = `${act.id}_${idx}`;
+          const val = data[key] || ""; // "", "M", "A"
+
+          if (val === "M") { totalMin++; dayDone[idx]++; }
+          if (val === "A") { totalAct++; dayDone[idx]++; }
+
+          const isAlert = (val === "M" && prevMin);
+          if (isAlert) alerts.push(`${act.name} (${DAYS[idx]})`);
+          prevMin = (val === "M");
+
+          const btn = document.createElement("button");
+          btn.className = `cell-btn ${val === "M" ? "min" : val === "A" ? "act" : ""} ${isAlert ? "alert" : ""}`;
+          btn.textContent = val;
+          btn.onclick = () => {
+            const next = val === "" ? "M" : val === "M" ? "A" : "";
+            const fresh = loadAll();
+            fresh[wk] = fresh[wk] || {};
+            if (next) fresh[wk][key] = next;
+            else delete fresh[wk][key];
+            saveAll(fresh);
+            render();
+          };
+          td.appendChild(btn);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      const footer = document.getElementById("daily-footer");
+      footer.innerHTML = `<td style="text-align:left">Daily Target</td>` + DAYS.map((_, idx) => {
+        const req = ACTIVITIES.reduce((s, a) => s + a.days[idx], 0);
+        if (req === 0) return `<td>REST</td>`;
+        return `<td class="${dayDone[idx] === req ? "done" : ""}">${dayDone[idx]}/${req}</td>`;
+      }).join("");
+
+      const done = totalMin + totalAct;
+      document.getElementById("stat-total").textContent = `${done} / ${totalScheduled}`;
+      document.getElementById("stat-act").textContent = totalAct;
+      document.getElementById("stat-min").textContent = totalMin;
+      document.getElementById("stat-pct").textContent = `${Math.round((done / totalScheduled) * 100)}%`;
+
+      const alertBox = document.getElementById("alert-box");
+      if (alerts.length) {
+        alertBox.style.display = "block";
+        alertBox.textContent = `Heads up — 2 Minimums in a row for: ${alerts.join(", ")}. Aim for an Actual session next!`;
+      } else {
+        alertBox.style.display = "none";
+      }
+    }
+
+    document.getElementById("prev-week").onclick = () => {
+      currentMonday.setDate(currentMonday.getDate() - 7);
+      render();
+    };
+    document.getElementById("next-week").onclick = () => {
+      currentMonday.setDate(currentMonday.getDate() + 7);
+      render();
+    };
+
+    const themeBtn = document.getElementById("theme-toggle");
+    themeBtn.onclick = () => {
+      document.body.classList.toggle("light");
+      themeBtn.textContent = document.body.classList.contains("light") ? "Dark Mode" : "Light Mode";
+    };
+
+    // Timer
+    let timerTotal = 50 * 60;
+    let timerLeft = timerTotal;
+    let timerId = null;
+
+    function updateTimerUI() {
+      const m = String(Math.floor(timerLeft / 60)).padStart(2, "0");
+      const s = String(timerLeft % 60).padStart(2, "0");
+      document.getElementById("timer-display").textContent = `${m}:${s}`;
+    }
+
+    function beep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.frequency.value = 880;
+        osc.connect(ctx.destination);
+        osc.start();
+        setTimeout(() => { osc.stop(); ctx.close(); }, 350);
+      } catch {}
+    }
+
+    document.getElementById("timer-start").onclick = () => {
+      if (timerId) return;
+      timerId = setInterval(() => {
+        if (timerLeft > 0) {
+          timerLeft--;
+          updateTimerUI();
+        } else {
+          clearInterval(timerId);
+          timerId = null;
+          beep();
+        }
+      }, 1000);
+    };
+    document.getElementById("timer-pause").onclick = () => { clearInterval(timerId); timerId = null; };
+    document.getElementById("timer-reset").onclick = () => { clearInterval(timerId); timerId = null; timerLeft = timerTotal; updateTimerUI(); };
+
+    document.querySelectorAll(".presets button").forEach(btn => {
+      btn.onclick = () => {
+        clearInterval(timerId);
+        timerId = null;
+        timerTotal = Number(btn.dataset.min) * 60;
+        timerLeft = timerTotal;
+        updateTimerUI();
+      };
+    });
+
+    render();
+
+    // Register Service Worker
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+
+  <!-- Firebase Cloud Sync -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    // ⬇️ REPLACE these values with your own firebaseConfig from Firebase Console
+    const firebaseConfig = {
+      apiKey: "PASTE_API_KEY",
+      authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
+      projectId: "PASTE_PROJECT_ID",
+      storageBucket: "PASTE_PROJECT_ID.firebasestorage.app",
+      messagingSenderId: "PASTE_SENDER_ID",
+      appId: "PASTE_APP_ID"
+    };
+
+    const SYNC_KEY = "routine_tracker_v3";
+    const statusEl = document.getElementById("sync-status");
+    const btnEl = document.getElementById("sync-btn");
+
+    // Skip Firebase init until user pastes real config
+    if (firebaseConfig.apiKey === "PASTE_API_KEY") {
+      statusEl.textContent = "Local only (add config)";
+      btnEl.style.display = "none";
+    } else {
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      const db = getFirestore(app);
+      const provider = new GoogleAuthProvider();
+      let currentUser = null;
+      let saveTimer = null;
+
+      async function pullFromCloud() {
+        statusEl.textContent = "Syncing…";
+        const ref = doc(db, "users", currentUser.uid, "app", "tracker");
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          const cloudVal = snap.data().raw;
+          if (cloudVal && localStorage.getItem(SYNC_KEY) !== cloudVal) {
+            localStorage.setItem(SYNC_KEY, cloudVal);
+            sessionStorage.setItem("justSynced", "1");
+            window.location.reload();
+          } else {
+            statusEl.textContent = "Synced ✓";
+          }
+        } else {
+          await pushToCloud();
+        }
+      }
+
+      async function pushToCloud() {
+        if (!currentUser) return;
+        statusEl.textContent = "Saving…";
+        const ref = doc(db, "users", currentUser.uid, "app", "tracker");
+        await setDoc(ref, {
+          raw: localStorage.getItem(SYNC_KEY) || "{}",
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        statusEl.textContent = "Synced ✓";
+      }
+
+      const originalSetItem = localStorage.setItem.bind(localStorage);
+      localStorage.setItem = function (key, value) {
+        originalSetItem(key, value);
+        if (currentUser && key === SYNC_KEY) {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => {
+            pushToCloud().catch(() => { statusEl.textContent = "Offline (saved)"; });
+          }, 600);
+        }
+      };
+
+      onAuthStateChanged(auth, async (user) => {
+        currentUser = user;
+        if (user) {
+          btnEl.textContent = "Sign out";
+          btnEl.style.background = "#334155";
+          btnEl.style.color = "#f8fafc";
+          if (sessionStorage.getItem("justSynced")) {
+            sessionStorage.removeItem("justSynced");
+            statusEl.textContent = "Synced ✓";
+          } else {
+            try { await pullFromCloud(); }
+            catch { statusEl.textContent = "Offline (saved)"; }
+          }
+        } else {
+          btnEl.textContent = "Sign in";
+          btnEl.style.background = "#22c55e";
+          btnEl.style.color = "#052e16";
+          statusEl.textContent = "Offline (local)";
+        }
+      });
+
+      btnEl.addEventListener("click", async () => {
+        if (currentUser) await signOut(auth);
+        else {
+          try { await signInWithPopup(auth, provider); }
+          catch { statusEl.textContent = "Sign-in failed"; }
+        }
+      });
+    }
+  </script>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(() => console.log('PWA Service Worker registered'))
+        .catch((err) => console.error('SW failed:', err));
+    });
+  }
+</script>
+</body>
+</html>
